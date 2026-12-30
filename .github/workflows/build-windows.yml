@@ -1,0 +1,53 @@
+name: Build Windows executable
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Build executable
+        run: python -m PyInstaller --clean main.spec
+
+      - name: Smoke test executable
+        shell: pwsh
+        run: |
+          $env:SDL_VIDEODRIVER = "dummy"
+          $exe = Join-Path $env:GITHUB_WORKSPACE "dist/main.exe"
+          $stdout = Join-Path $env:RUNNER_TEMP "flappy-barca.stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "flappy-barca.stderr.log"
+          $process = Start-Process -FilePath $exe -PassThru -NoNewWindow `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          Start-Sleep -Seconds 8
+          if ($process.HasExited) {
+            Get-Content $stdout, $stderr -ErrorAction SilentlyContinue
+            throw "The executable exited during startup with code $($process.ExitCode)."
+          }
+          Stop-Process -Id $process.Id -Force
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: flappy-barca-windows
+          path: dist/main.exe
+          if-no-files-found: error
+          retention-days: 14

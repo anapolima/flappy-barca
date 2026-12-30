@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+.Python
+venv/
+.venv/
+env/
+
+# PyInstaller build output
+build/
+dist/
+*.spec.bak
+
+# Local archives and IDE files
+dist.zip
+.idea/
+.vscode/
+.DS_Store
