@@ -1,0 +1,61 @@
+name: Windows build (onefile + assets folder)
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-step-by-step:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Build with the tutorial command
+        run: python -m PyInstaller --clean --onefile --specpath build/step-by-step main.py
+
+      - name: Package executable beside assets
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:GITHUB_WORKSPACE "dist/flappy-barca-package"
+          New-Item -ItemType Directory -Path $package -Force | Out-Null
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "dist/main.exe") `
+            (Join-Path $package "main.exe")
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "assets") `
+            (Join-Path $package "assets") -Recurse
+
+      - name: Smoke test packaged executable
+        shell: pwsh
+        run: |
+          $env:SDL_VIDEODRIVER = "dummy"
+          $exe = Join-Path $env:GITHUB_WORKSPACE "dist/flappy-barca-package/main.exe"
+          $stdout = Join-Path $env:RUNNER_TEMP "flappy-barca-step.stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "flappy-barca-step.stderr.log"
+          $process = Start-Process -FilePath $exe -PassThru -NoNewWindow `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          Start-Sleep -Seconds 8
+          if ($process.HasExited) {
+            Get-Content $stdout, $stderr -ErrorAction SilentlyContinue
+            throw "The packaged executable exited during startup with code $($process.ExitCode)."
+          }
+          Stop-Process -Id $process.Id -Force
+
+      - name: Upload zipped Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: flappy-barca-onefile-plus-assets
+          path: dist/flappy-barca-package/
+          if-no-files-found: error
+          retention-days: 14
